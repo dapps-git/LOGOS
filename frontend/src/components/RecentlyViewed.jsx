@@ -23,7 +23,7 @@ export const RecentlyViewed = ({ currentBook }) => {
         let storedItems = [];
         try {
           storedItems = JSON.parse(localStorage.getItem('logos_recently_viewed') || '[]');
-        } catch {}
+        } catch { }
 
         // Filter out the book currently being viewed
         const userViewed = storedItems.filter((item) => {
@@ -150,17 +150,15 @@ export const RecentlyViewed = ({ currentBook }) => {
                     slug: book.href ? book.href.replace('/books/', '') : book.id
                   });
                 }}
-                className={`absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md transition-all shadow-sm z-10 ${
-                  isBookInWishlist(book.id)
+                className={`absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md transition-all shadow-sm z-10 ${isBookInWishlist(book.id)
                     ? 'bg-white text-rose-500 shadow-rose-200'
                     : 'bg-white/80 text-slate-400 hover:text-rose-500 hover:bg-white'
-                }`}
+                  }`}
                 title="Wishlist"
               >
                 <Heart
-                  className={`w-3.5 h-3.5 ${
-                    isBookInWishlist(book.id) ? 'fill-rose-500 text-rose-500' : ''
-                  }`}
+                  className={`w-3.5 h-3.5 ${isBookInWishlist(book.id) ? 'fill-rose-500 text-rose-500' : ''
+                    }`}
                 />
               </button>
             </div>
