@@ -13,10 +13,11 @@ export const BookOfTheWeek = () => {
     let isMounted = true;
     const loadBookOfTheWeek = async () => {
       try {
-        let live = await fetchBookOfTheWeek().catch(() => null);
-        if (!live || !live.title) {
-          live = await fetchSpotlightBook().catch(() => null);
-        }
+        const [botwResult, spotlightResult] = await Promise.all([
+          fetchBookOfTheWeek().catch(() => null),
+          fetchSpotlightBook().catch(() => null)
+        ]);
+        const live = botwResult && botwResult.title ? botwResult : spotlightResult;
 
         if (isMounted) {
           if (live && live.title) {

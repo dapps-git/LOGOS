@@ -9,7 +9,7 @@ export const getApiBase = () => {
   throw new Error('API URL is not configured. Please define NEXT_PUBLIC_API_URL in your environment.');
 };
 
-const DEFAULT_FETCH_TIMEOUT_MS = 10000;
+const DEFAULT_FETCH_TIMEOUT_MS = 5000;
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS) {
   if (typeof AbortController === 'undefined') {

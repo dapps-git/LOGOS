@@ -16,10 +16,11 @@ export const NewArrivals = () => {
     let isMounted = true;
     const loadBooks = async () => {
       try {
-        let list = await fetchNewArrivals().catch(() => []);
-        if (!Array.isArray(list) || list.length === 0) {
-          list = await fetchBooks({ isNewArrival: true, limit: 6 }).catch(() => []);
-        }
+        const [naResult, filteredResult] = await Promise.all([
+          fetchNewArrivals().catch(() => []),
+          fetchBooks({ isNewArrival: true, limit: 6 }).catch(() => [])
+        ]);
+        const list = Array.isArray(naResult) && naResult.length > 0 ? naResult : filteredResult;
 
         if (isMounted) {
           // Strictly only display books manually marked as New Arrival by the admin

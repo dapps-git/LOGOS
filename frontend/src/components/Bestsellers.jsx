@@ -16,13 +16,15 @@ export const Bestsellers = () => {
     let isMounted = true;
     const loadBooks = async () => {
       try {
-        let list = await fetchBestSellers().catch(() => []);
-        if (!Array.isArray(list) || list.length === 0) {
-          list = await fetchBooks({ isBestSeller: true, limit: 6 }).catch(() => []);
-        }
-        if (!Array.isArray(list) || list.length === 0) {
-          list = await fetchBooks({ limit: 6 }).catch(() => []);
-        }
+        // Fetch all in parallel, pick the first non-empty result
+        const [bsResult, filteredResult, allResult] = await Promise.all([
+          fetchBestSellers().catch(() => []),
+          fetchBooks({ isBestSeller: true, limit: 6 }).catch(() => []),
+          fetchBooks({ limit: 6 }).catch(() => [])
+        ]);
+        let list = Array.isArray(bsResult) && bsResult.length > 0 ? bsResult
+          : Array.isArray(filteredResult) && filteredResult.length > 0 ? filteredResult
+          : allResult;
 
         if (isMounted) {
           const rawList = Array.isArray(list) ? list : [];
