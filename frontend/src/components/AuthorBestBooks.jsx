@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Star } from 'lucide-react';
-import { fetchBooks, getBookCoverImage } from '@/lib/api';
+import { fetchBooks, getBookCoverImage, resolveBookRating } from '@/lib/api';
 import { AuthorBestBooksSkeleton } from '@/components/Skeletons';
 
 export const AuthorBestBooks = () => {
@@ -32,21 +32,28 @@ export const AuthorBestBooks = () => {
 
           if (uniqueBooks.length >= 2) {
             setBooks(
-              uniqueBooks.slice(0, 2).map((b, idx) => ({
-                id: b._id || `auth-best-${idx}`,
-                title: b.title || b.name,
-                rating: b.rating ? String(b.rating) : '5.0',
-                description: b.description,
-                image: getBookCoverImage(b) || (idx === 0 ? '/author_best1.png' : '/author_best2.png'),
-                slug: b.slug || b._id
-              }))
+              uniqueBooks.slice(0, 2).map((b, idx) => {
+                const { hasReviews, rating, reviewsLabel } = resolveBookRating(b);
+                return {
+                  id: b._id || `auth-best-${idx}`,
+                  title: b.title || b.name,
+                  hasReviews,
+                  rating,
+                  reviewsLabel,
+                  description: b.description,
+                  image: getBookCoverImage(b) || (idx === 0 ? '/author_best1.png' : '/author_best2.png'),
+                  slug: b.slug || b._id
+                };
+              })
             );
           } else {
             setBooks([
               {
                 id: 'ghadolkachan',
                 title: 'ഘടോൽക്കചൻ',
-                rating: '5.4',
+                hasReviews: false,
+                rating: 0,
+                reviewsLabel: '',
                 description: 'പാണ്ഡവർക്കായി ധീരമായി പോരാടിയ ഘടോൽക്കചൻ കർണ്ണന്റെ ആയുധത്താൽ വീരമൃത്യു വരിക്കുന്നു. മഹാഭാരതത്തിലെ വ്യത്യസ്തമായ കഥാപാത്രങ്ങളെ ആഴത്തിൽ അവതരിപ്പിക്കുന്ന കൃതി.',
                 image: '/author_best1.png',
                 slug: 'ghadolkachan'
@@ -54,7 +61,9 @@ export const AuthorBestBooks = () => {
               {
                 id: 'ghadolkachan-rakshasaparvam',
                 title: 'ഘടോൽക്കചൻ - രാക്ഷസപർവ്വം',
-                rating: '5.4',
+                hasReviews: false,
+                rating: 0,
+                reviewsLabel: '',
                 description: 'ഘടോൽക്കചൻ പാണ്ഡവർക്കായി പോരാടിയ ധീരനായ യോദ്ധാവായിരുന്നു. അദ്ദേഹത്തിന്റെ അസാധാരണമായ വീര്യവും ത്യാഗവും ഉൾക്കൊള്ളുന്ന നോവൽ.',
                 image: '/author_best2.png',
                 slug: 'ghadolkachan-rakshasaparvam'
@@ -69,7 +78,9 @@ export const AuthorBestBooks = () => {
             {
               id: 'ghadolkachan',
               title: 'ഘടോൽക്കചൻ',
-              rating: '5.4',
+              hasReviews: false,
+              rating: 0,
+              reviewsLabel: '',
               description: 'പാണ്ഡവർക്കായി ധീരമായി പോരാടിയ ഘടോൽക്കചൻ കർണ്ണന്റെ ആയുധത്താൽ വീരമൃത്യു വരിക്കുന്നു.',
               image: '/author_best1.png',
               slug: 'ghadolkachan'
@@ -77,7 +88,9 @@ export const AuthorBestBooks = () => {
             {
               id: 'ghadolkachan-rakshasaparvam',
               title: 'ഘടോൽക്കചൻ - രാക്ഷസപർവ്വം',
-              rating: '5.4',
+              hasReviews: false,
+              rating: 0,
+              reviewsLabel: '',
               description: 'ഘടോൽക്കചൻ പാണ്ഡവർക്കായി പോരാടിയ ധീരനായ യോദ്ധാവായിരുന്നു.',
               image: '/author_best2.png',
               slug: 'ghadolkachan-rakshasaparvam'
@@ -136,10 +149,13 @@ export const AuthorBestBooks = () => {
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-[#4361ee] transition-colors">
                     {book.title}
                   </h3>
-                  <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                    <span>({book.rating})</span>
-                  </div>
+                  {book.hasReviews && (
+                    <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      <span>{book.rating}</span>
+                      <span className="text-slate-400 font-normal">({book.reviewsLabel})</span>
+                    </div>
+                  )}
                 </div>
 
                 <p className="text-xs text-slate-600 leading-relaxed malayalam-desc line-clamp-3">

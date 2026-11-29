@@ -9,7 +9,8 @@ import {
   apiMergeCart,
   apiValidateCoupon,
   apiValidateReferral,
-  fetchPublicStoreSettings
+  fetchPublicStoreSettings,
+  resolveBookPricing
 } from '../lib/api';
 import { useAuth } from './AuthContext';
 
@@ -117,10 +118,11 @@ export function CartProvider({ children }) {
               : item;
           });
         }
+        const { price: resolvedPrice } = resolveBookPricing(typeof book === 'object' ? book : null, 0);
         return [...prev, {
           book: typeof book === 'object' ? book : { _id: bookId },
           quantity,
-          price: book?.discountPrice || book?.salePrice || book?.price || 299
+          price: resolvedPrice || 0
         }];
       });
 
@@ -187,13 +189,14 @@ export function CartProvider({ children }) {
 
   // Calculations
   const subtotal = items.reduce((acc, item) => {
-    const p = item.price || item.book?.salePrice || item.book?.price || 0;
-    return acc + p * item.quantity;
+    const { price: unitPrice } = resolveBookPricing(item.book, item.price);
+    return acc + unitPrice * item.quantity;
   }, 0);
 
   const originalTotal = items.reduce((acc, item) => {
-    const op = item.book?.originalPrice || item.book?.price || item.price || 0;
-    return acc + op * item.quantity;
+    const { price: unitPrice, originalPrice } = resolveBookPricing(item.book, item.price);
+    const mrp = originalPrice || unitPrice;
+    return acc + mrp * item.quantity;
   }, 0);
 
   const productSavings = Math.max(0, originalTotal - subtotal);

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { apiGetAvailableCoupons } from '../../lib/api';
+import { apiGetAvailableCoupons, resolveBookPricing } from '../../lib/api';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 
@@ -142,8 +142,8 @@ export default function CartPage() {
               {items.map((item) => {
                 const book = item.book || {};
                 const bookId = book._id || book.id || item.book;
-                const price = item.price || book.salePrice || book.price || 299;
-                const original = book.originalPrice || price + 60;
+                const { price, originalPrice } = resolveBookPricing(book, item.price);
+                const original = originalPrice;
                 const image = (Array.isArray(book.images) && book.images[0]) || book.coverImage || book.image || '/book-placeholder.svg';
                 const title = book.titleMalayalam || book.title || 'LOGOS Book';
                 const author = book.author || 'LOGOS Publications';

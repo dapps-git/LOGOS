@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Star, Heart } from 'lucide-react';
-import { fetchBooks, fetchNewArrivals, getBookCoverImage } from '@/lib/api';
+import { fetchBooks, fetchNewArrivals, getBookCoverImage, resolveBookPricing, resolveBookRating } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
 
 export const RecommendedBooks = ({ currentBook }) => {
@@ -95,16 +95,22 @@ export const RecommendedBooks = ({ currentBook }) => {
         }
 
         if (isMounted) {
-          const formatted = candidates.slice(0, 4).map((b) => ({
-            id: b._id || b.id,
-            title: b.title || b.name,
-            author: b.author,
-            price: Number(b.discountPrice || b.price || 0),
-            originalPrice: b.discountPrice ? Number(b.price) : (b.originalPrice ? Number(b.originalPrice) : null),
-            rating: b.rating ? String(b.rating) : '5.0',
-            image: getBookCoverImage(b),
-            href: `/books/${b.slug || b._id || b.id}`
-          }));
+          const formatted = candidates.slice(0, 4).map((b) => {
+            const { price, originalPrice } = resolveBookPricing(b);
+            const { hasReviews, rating, reviewsLabel } = resolveBookRating(b);
+            return {
+              id: b._id || b.id,
+              title: b.title || b.name,
+              author: b.author,
+              price,
+              originalPrice,
+              hasReviews,
+              rating,
+              reviewsLabel,
+              image: getBookCoverImage(b),
+              href: `/books/${b.slug || b._id || b.id}`
+            };
+          });
 
           setBooks(formatted);
           setLoading(false);
@@ -203,10 +209,13 @@ export const RecommendedBooks = ({ currentBook }) => {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 text-slate-700 text-[11px] sm:text-xs font-semibold flex-shrink-0">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span>({book.rating})</span>
-                </div>
+                {book.hasReviews && (
+                  <div className="flex items-center gap-1 text-slate-700 text-[11px] sm:text-xs font-semibold flex-shrink-0">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>{book.rating}</span>
+                    <span className="text-slate-400 font-normal">({book.reviewsLabel})</span>
+                  </div>
+                )}
               </div>
 
               {/* Author Row */}

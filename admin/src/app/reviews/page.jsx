@@ -142,8 +142,8 @@ export default function ReviewsPage() {
   const approvedCount = reviews.filter((r) => r.isApproved).length;
   const avgRating =
     reviews.length > 0
-      ? (reviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / reviews.length).toFixed(1)
-      : '5.0';
+      ? String(Math.round(reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length))
+      : '0';
 
   return (
     <AdminLayout>

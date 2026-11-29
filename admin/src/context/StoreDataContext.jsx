@@ -215,9 +215,12 @@ export const StoreDataProvider = ({ children }) => {
   };
 
   const updateBook = async (id, updatedFields) => {
-    const calculatedDiscount = updatedFields.price && updatedFields.discountPrice
-      ? Math.round(((updatedFields.price - updatedFields.discountPrice) / updatedFields.price) * 100)
-      : undefined;
+    const calculatedDiscount =
+      updatedFields.price && Number(updatedFields.discountPrice) > 0 && Number(updatedFields.discountPrice) < Number(updatedFields.price)
+        ? Math.round(((updatedFields.price - updatedFields.discountPrice) / updatedFields.price) * 100)
+        : updatedFields.discountPrice !== undefined
+          ? 0
+          : undefined;
 
     const stockStatus = updatedFields.stock !== undefined
       ? (updatedFields.stock === 0 ? 'out_of_stock' : updatedFields.stock <= 5 ? 'low_stock' : 'in_stock')

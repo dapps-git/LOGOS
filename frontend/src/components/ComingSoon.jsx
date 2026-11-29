@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Heart } from 'lucide-react';
-import { fetchComingSoonBooks, fetchBooks, optimizeImageUrl, getBookCoverImage } from '@/lib/api';
+import { fetchComingSoonBooks, fetchBooks, optimizeImageUrl, getBookCoverImage, resolveBookPricing } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
 
 export const ComingSoon = () => {
@@ -79,8 +79,7 @@ export const ComingSoon = () => {
             const bookId = book._id || book.id;
             const title = book.title || book.name || book.titleMalayalam || 'Coming Soon';
             const author = book.author || 'LOGOS Publications';
-            const price = Number(book.discountPrice || book.price || 0);
-            const originalPrice = book.discountPrice && Number(book.discountPrice) < Number(book.price) ? Number(book.price) : null;
+            const { price, originalPrice } = resolveBookPricing(book);
             const cover = getBookCoverImage(book);
             const inWishlist = isBookInWishlist(bookId);
 

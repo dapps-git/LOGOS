@@ -77,7 +77,8 @@ const bookSchema = new mongoose.Schema({
   },
   discountPrice: {
     type: Number,
-    default: null
+    default: 0,
+    min: [0, 'Discount price cannot be negative']
   },
   discountPercent: {
     type: Number,
@@ -198,7 +199,7 @@ const bookSchema = new mongoose.Schema({
   },
   rating: {
     type: Number,
-    default: 4.8,
+    default: 0,
     min: 0,
     max: 5,
     set: (v) => Math.min(5, Math.max(0, Number(v) || 0))
@@ -287,8 +288,14 @@ bookSchema.pre('save', function (next) {
     this.stockStatus = 'in_stock';
   }
 
-  if (this.discountPrice && this.discountPrice < this.price) {
-    this.discountPercent = Math.round(((this.price - this.discountPrice) / this.price) * 100);
+  const numPrice = Number(this.price) || 0;
+  const numDiscount = Number(this.discountPrice);
+  if (!this.discountPrice || isNaN(numDiscount) || numDiscount <= 0 || numDiscount >= numPrice) {
+    this.discountPrice = 0;
+    this.discountPercent = 0;
+  } else {
+    this.discountPrice = numDiscount;
+    this.discountPercent = Math.round(((numPrice - numDiscount) / numPrice) * 100);
   }
 
   if (Array.isArray(this.images) && this.images.length > 0) {

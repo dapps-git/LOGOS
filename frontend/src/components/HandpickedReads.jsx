@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Star, Heart } from 'lucide-react';
-import { fetchFeaturedBooks, fetchBooks, optimizeImageUrl, getBookCoverImage } from '@/lib/api';
+import { fetchFeaturedBooks, fetchBooks, optimizeImageUrl, getBookCoverImage, resolveBookPricing, resolveBookRating } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
 import { HandpickedSkeleton } from '@/components/Skeletons';
 
@@ -38,14 +38,18 @@ export const HandpickedReads = () => {
             const formatted = displayBooks.slice(0, 4).map((b, idx) => {
               const rawStock = b.stock !== undefined && b.stock !== null ? Number(b.stock) : null;
               const isOutOfStock = (rawStock !== null && !isNaN(rawStock)) ? rawStock <= 0 : (b.stockStatus === 'out_of_stock');
+              const { price, originalPrice } = resolveBookPricing(b);
+              const { hasReviews, rating, reviewsLabel } = resolveBookRating(b);
               return {
                 num: `0${idx + 1}`,
                 id: b._id,
                 title: b.title || b.name,
                 author: b.author,
-                price: Number(b.discountPrice || b.price || 0),
-                originalPrice: b.discountPrice && Number(b.discountPrice) < Number(b.price) ? Number(b.price) : null,
-                rating: b.rating ? String(b.rating) : '5.0',
+                price,
+                originalPrice,
+                hasReviews,
+                rating,
+                reviewsLabel,
                 image: getBookCoverImage(b) || (idx === 0 ? '/handpicked1.png' : idx === 1 ? '/handpicked2.png' : '/handpicked3.png'),
                 href: `/books/${b.slug || b._id}`,
                 prominent: idx === 1,
@@ -178,10 +182,13 @@ export const HandpickedReads = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 text-slate-700 text-[11px] sm:text-xs font-semibold flex-shrink-0">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <span>({book.rating})</span>
-                  </div>
+                  {book.hasReviews && (
+                    <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <span>{book.rating}</span>
+                      <span className="text-slate-400 font-normal">({book.reviewsLabel})</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Author Row */}

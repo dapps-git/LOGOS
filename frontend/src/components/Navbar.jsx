@@ -7,7 +7,7 @@ import { ChevronDown, Search, User, ShoppingBag, Heart, Menu, X, Gift, Package, 
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
-import { fetchBookSuggestions } from '../lib/api';
+import { fetchBookSuggestions, resolveBookPricing } from '../lib/api';
 
 export const Navbar = () => {
   const router = useRouter();
@@ -279,7 +279,7 @@ export const Navbar = () => {
                           )}
                           {(item.discountPrice || item.price) && (
                             <span className="text-[11px] font-semibold text-slate-900 ml-auto">
-                              ₹{item.discountPrice || item.price}
+                              ₹{resolveBookPricing(item).price}
                             </span>
                           )}
                         </div>
@@ -522,7 +522,7 @@ export const Navbar = () => {
                       <p className="text-[11px] text-slate-500 truncate">{item.author || 'LOGOS'}</p>
                     </div>
                     <span className="text-xs font-semibold text-slate-900">
-                      ₹{item.discountPrice || item.price}
+                      ₹{resolveBookPricing(item).price}
                     </span>
                   </Link>
                 ))
@@ -599,7 +599,7 @@ export const Navbar = () => {
                         <p className="text-[10px] text-slate-500 truncate">{item.author}</p>
                       </div>
                       <span className="text-xs font-bold text-[#1E3A8A] shrink-0">
-                        ₹{item.discountPrice || item.price}
+                        ₹{resolveBookPricing(item).price}
                       </span>
                     </Link>
                   ))

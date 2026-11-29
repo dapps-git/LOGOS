@@ -147,7 +147,9 @@ export const BulkImportModal = ({ isOpen, onClose }) => {
             const publisher = row.Publisher || row.publisher || 'LOGOS Books';
             const theme = row.Theme || row.theme || row.Genre || row.genre || row.Category || row.category || 'General';
             const price = Number(row.Price || row.price || row.Rate || row.MRP || 299);
-            const discountPrice = row.DiscountPrice || row.discountPrice || row.SalePrice ? Number(row.DiscountPrice || row.discountPrice || row.SalePrice) : null;
+            const rawDiscount = row.DiscountPrice || row.discountPrice || row.SalePrice;
+            const parsedDiscount = rawDiscount ? Number(rawDiscount) : 0;
+            const discountPrice = !isNaN(parsedDiscount) && parsedDiscount > 0 && parsedDiscount < price ? parsedDiscount : 0;
             const stock = Number(row.Stock !== '' ? row.Stock : row.stock !== '' ? row.stock : 25);
             const pageCount = Number(row.PageCount || row.pageCount || row.Pages || row.pages || 250);
             const isbn = String(row.ISBN || row.isbn || '');
@@ -234,7 +236,7 @@ export const BulkImportModal = ({ isOpen, onClose }) => {
               publisher: 'LOGOS Books',
               theme,
               price,
-              discountPrice: null,
+              discountPrice: 0,
               stock: 30,
               pageCount: isNaN(pageCount) ? 200 : pageCount,
               languages: ['Malayalam'],

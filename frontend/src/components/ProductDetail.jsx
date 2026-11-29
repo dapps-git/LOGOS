@@ -18,7 +18,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import { ProductReviews } from './ProductReviews';
-import { optimizeImageUrl } from '../lib/api';
+import { optimizeImageUrl, resolveBookPricing, resolveBookRating } from '../lib/api';
 
 export const ProductDetail = ({ book }) => {
   const router = useRouter();
@@ -35,10 +35,7 @@ export const ProductDetail = ({ book }) => {
 
   const title = book?.title || book?.name || book?.titleMalayalam || 'LOGOS Book';
   const author = book?.author || 'LOGOS Publications';
-  const price = Number(book?.discountPrice || book?.salePrice || book?.price || 150);
-  const originalPrice = book?.discountPrice && Number(book?.discountPrice) < Number(book?.price)
-    ? Number(book?.price)
-    : (book?.originalPrice ? Number(book.originalPrice) : null);
+  const { price, originalPrice } = resolveBookPricing(book, 0);
 
   const rawImages = Array.isArray(book?.images) && book.images.length > 0
     ? Array.from(new Set(book.images.filter((img) => typeof img === 'string' && img.trim() && img !== '/book-placeholder.svg')))
@@ -48,14 +45,17 @@ export const ProductDetail = ({ book }) => {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const currentImage = imagesList[selectedImageIndex] || imagesList[0] || '/book-placeholder.svg';
 
-  // Reset selected image when viewing a different book
+  const [liveRating, setLiveRating] = useState(() => resolveBookRating(book));
+
+  // Reset selected image & rating summary when viewing a different book
   useEffect(() => {
     setSelectedImageIndex(0);
     setDragOffset(0);
     setIsDragging(false);
-  }, [book?._id, book?.id, book?.slug]);
+    setLiveRating(resolveBookRating(book));
+  }, [book?._id, book?.id, book?.slug, book?.rating, book?.reviewsCount]);
 
-  const rating = book?.rating ? Number(book.rating).toFixed(0) : '5';
+  const rating = liveRating.hasReviews ? String(liveRating.rating) : '0';
 
   // Touch / Mobile Swipe Gesture State
   const touchStartRef = useRef({ x: 0, y: 0, time: 0 });
@@ -170,7 +170,8 @@ export const ProductDetail = ({ book }) => {
         author: author,
         price: price,
         originalPrice: originalPrice,
-        rating: rating,
+        rating: liveRating.hasReviews ? liveRating.rating : 0,
+        reviewsCount: liveRating.reviewsCount,
         image: currentImage,
         images: Array.isArray(book.images) && book.images.length > 0 ? book.images : [currentImage],
         theme: book.theme || book.genre || '',
@@ -446,11 +447,26 @@ export const ProductDetail = ({ book }) => {
                   ₹{originalPrice.toFixed(2)}
                 </span>
               )}
-              <span className="text-slate-300 font-light">|</span>
-              <div className="flex items-center gap-1 text-slate-700 text-xs sm:text-sm font-semibold">
-                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                <span className="text-slate-600 font-normal">({rating})</span>
-              </div>
+              {liveRating.hasReviews && (
+                <>
+                  <span className="text-slate-300 font-light">|</span>
+                  <div className="flex items-center gap-1 text-slate-700 text-xs sm:text-sm font-semibold">
+                    {[1, 2, 3, 4, 5].map((starNum) => (
+                      <Star
+                        key={starNum}
+                        className={`w-4 h-4 ${
+                          starNum <= liveRating.rating
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-slate-200'
+                        }`}
+                      />
+                    ))}
+                    <span className="text-slate-600 font-normal ml-0.5">
+                      ({liveRating.rating}) · {liveRating.reviewsCount} review{liveRating.reviewsCount > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Colon-Aligned 2-Column Specification Rows */}
@@ -569,7 +585,17 @@ export const ProductDetail = ({ book }) => {
         </div>
 
         {/* Product Reviews & Rating Section (4 Reviews + See All ->) */}
-        <ProductReviews book={book} />
+        <ProductReviews
+          book={book}
+          onReviewsLoaded={({ rating: avgStar, count }) => {
+            setLiveRating({
+              hasReviews: count > 0 && avgStar > 0,
+              rating: count > 0 ? avgStar : 0,
+              reviewsCount: count,
+              reviewsLabel: count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count)
+            });
+          }}
+        />
       </div>
     </div>
   );

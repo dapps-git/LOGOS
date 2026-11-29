@@ -6,6 +6,7 @@ import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
+import { resolveBookPricing } from '../../lib/api';
 
 export default function WishlistPage() {
   const { books, count, toggleWishlist } = useWishlist();
@@ -74,8 +75,8 @@ export default function WishlistPage() {
             {books.map((book) => {
               const bookId = book._id || book.id;
               const title = book.titleMalayalam || book.title || 'LOGOS Book';
-              const price = book.salePrice || book.price || 299;
-              const original = book.originalPrice || price + 60;
+              const { price, originalPrice } = resolveBookPricing(book);
+              const original = originalPrice;
               const author = book.author || 'LOGOS Publications';
               const image = book.coverImage || book.image || (book.images && book.images[0]) || '/book1.jpg';
 

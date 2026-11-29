@@ -4,32 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { Star } from 'lucide-react';
 import { fetchTestimonials } from '@/lib/api';
 
-const DEFAULT_REVIEWS = [
-  {
-    id: 'rev-1',
-    author: 'Joseph',
-    rating: 4.5,
-    avatar: '/testimonial_avatar.png',
-    text: '“I bought an e-book for my weekend trip and ended up finishing it in two days. The whole process was quick and easy.”'
-  },
-  {
-    id: 'rev-2',
-    author: 'Anjali Menon',
-    rating: 5.0,
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=faces',
-    text: '“The book quality and fast doorstep delivery exceeded my expectations. Wonderful Malayalam literature collection!”'
-  },
-  {
-    id: 'rev-3',
-    author: 'Rahul Krishna',
-    rating: 4.8,
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=faces',
-    text: '“Found rare classic novels that were unavailable elsewhere. The packing was excellent and secure.”'
-  }
-];
-
 export const Testimonials = () => {
-  const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -40,16 +16,21 @@ export const Testimonials = () => {
           const mapped = data.map((r, i) => ({
             id: r._id || `rev-${i}`,
             author: r.customerName || (r.customer && r.customer.name) || 'Reader',
-            rating: r.rating || 5,
+            rating: Math.max(1, Math.min(5, Math.round(Number(r.rating) || 5))),
             avatar: r.avatar || (r.customer && r.customer.avatar) || '/testimonial_avatar.png',
             text: r.comment || r.title || ''
           }));
           setReviews(mapped);
+        } else {
+          setReviews([]);
         }
         setLoading(false);
       }
     }).catch(() => {
-      if (isMounted) setLoading(false);
+      if (isMounted) {
+        setReviews([]);
+        setLoading(false);
+      }
     });
 
     return () => {
@@ -83,7 +64,7 @@ export const Testimonials = () => {
 
         <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700 shrink-0 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-100">
           <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-          <span>({Number(review.rating).toFixed(1)})</span>
+          <span>({review.rating})</span>
         </div>
       </div>
 
@@ -160,7 +141,7 @@ export const Testimonials = () => {
 
                 <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-700 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-100">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span>({Number(review.rating).toFixed(1)})</span>
+                  <span>({review.rating})</span>
                 </div>
               </div>
 

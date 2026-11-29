@@ -68,7 +68,7 @@ function ProductFormContent() {
     languages: ['English'],
     pageCount: 280,
     price: '',
-    discountPrice: '',
+    discountPrice: 0,
     stock: 25,
     description: '',
     spotlightDescription: '',
@@ -211,7 +211,7 @@ function ProductFormContent() {
         languages: Array.isArray(b.languages) && b.languages.length > 0 ? b.languages : ['English'],
         pageCount: b.pageCount || 250,
         price: b.price !== undefined && b.price !== null ? b.price : '',
-        discountPrice: b.discountPrice !== undefined && b.discountPrice !== null ? b.discountPrice : '',
+        discountPrice: b.discountPrice !== undefined && b.discountPrice !== null && Number(b.discountPrice) > 0 ? b.discountPrice : 0,
         stock: b.stock !== undefined && b.stock !== null ? b.stock : 10,
         description: b.description || '',
         spotlightDescription: b.spotlightDescription || '',
@@ -297,6 +297,22 @@ function ProductFormContent() {
       return;
     }
 
+    const parsedPrice = Number(formData.price);
+    const parsedDiscount =
+      formData.discountPrice !== '' && formData.discountPrice !== null && formData.discountPrice !== undefined
+        ? Number(formData.discountPrice)
+        : 0;
+
+    if (isNaN(parsedDiscount) || parsedDiscount < 0) {
+      showToast('Discounted selling price cannot be negative (use 0 for no discount).', 'error');
+      return;
+    }
+
+    if (parsedDiscount > 0 && parsedDiscount >= parsedPrice) {
+      showToast('Discounted selling price must be lower than MRP (or leave 0 for no discount).', 'error');
+      return;
+    }
+
     const finalTheme = (formData.theme === 'Other' ? formData.customTheme : formData.theme) || 'General';
     const firstCover = (Array.isArray(formData.images) && (formData.images.find(img => typeof img === 'string' && img.trim() && !img.includes('placeholder')) || formData.images[0])) || '';
     const cleanedSlug = formData.slug ? sanitizeSlugInput(formData.slug).replace(/(^-|-$)/g, '') : '';
@@ -318,8 +334,8 @@ function ProductFormContent() {
       category: 'Books',
       languages: formData.languages,
       pageCount: Number(formData.pageCount) || 250,
-      price: Number(formData.price),
-      discountPrice: formData.discountPrice ? Number(formData.discountPrice) : null,
+      price: parsedPrice,
+      discountPrice: parsedDiscount > 0 ? parsedDiscount : 0,
       stock: Number(formData.stock),
       description: formData.description.trim(),
       spotlightDescription: (formData.spotlightDescription || '').trim(),
@@ -673,16 +689,24 @@ function ProductFormContent() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">₹</span>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     value={formData.discountPrice}
                     onChange={(e) => setFormData({ ...formData, discountPrice: e.target.value })}
-                    placeholder="499"
+                    placeholder="0"
                     className="w-full pl-7 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 focus:border-slate-900 focus:bg-white rounded-md text-xs font-medium outline-hidden"
                   />
                 </div>
-                {formData.price && formData.discountPrice && Number(formData.discountPrice) < Number(formData.price) && (
+                {Number(formData.discountPrice) > 0 && Number(formData.price) > 0 && Number(formData.discountPrice) >= Number(formData.price) ? (
+                  <p className="text-[10px] text-rose-600 font-bold mt-1">
+                    Must be less than MRP (or leave 0 for no discount)
+                  </p>
+                ) : Number(formData.price) > 0 && Number(formData.discountPrice) > 0 && Number(formData.discountPrice) < Number(formData.price) ? (
                   <p className="text-[10px] text-emerald-600 font-bold mt-1">
-                    🎉 Save {Math.round(((formData.price - formData.discountPrice) / formData.price) * 100)}% OFF
+                    🎉 Save {Math.round(((formData.price - formData.discountPrice) / formData.price) * 100)}% OFF (Customers see both prices)
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Default 0 = no discount (only MRP will show to customers).
                   </p>
                 )}
               </div>

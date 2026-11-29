@@ -132,9 +132,9 @@ const sendCartResponse = async (cart, res) => {
   const items = (cart.items || []).map(item => {
     const book = item.book;
     if (!book) return null;
-    const unitPrice = (book.discountPrice && book.discountPrice < book.price)
-      ? book.discountPrice
-      : (book.price != null ? book.price : (item.price || 0));
+    const unitPrice = (book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price))
+      ? Number(book.discountPrice)
+      : (book.price != null ? Number(book.price) : (item.price || 0));
     const itemTotal = unitPrice * item.quantity;
     subtotal += itemTotal;
     return {
@@ -211,7 +211,9 @@ const addToCart = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Could not create cart session' });
     }
 
-    const unitPrice = (book.discountPrice && book.discountPrice < book.price) ? book.discountPrice : book.price;
+    const unitPrice = (book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price))
+      ? Number(book.discountPrice)
+      : Number(book.price);
     const targetBookIdStr = book._id.toString();
 
     const existingIndex = cart.items.findIndex(i => getItemBookId(i) === targetBookIdStr);

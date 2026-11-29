@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Sparkles, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { apiCreateOrder, apiCreateRazorpayOrder, apiVerifyRazorpayPayment, apiGetAvailableCoupons, fetchPublicStoreSettings } from '../../lib/api';
+import { apiCreateOrder, apiCreateRazorpayOrder, apiVerifyRazorpayPayment, apiGetAvailableCoupons, fetchPublicStoreSettings, resolveBookPricing } from '../../lib/api';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 
@@ -299,20 +299,23 @@ export default function CheckoutPage() {
       const customerEmail = user?.email || addressForm.email || `${cleanPhone}@guest.logos.in`;
       const customerPhone = user?.phone || cleanPhone;
 
-      const formattedItems = items.map((item) => ({
-        bookId: item.book?._id || item.book?.id || item.book,
-        book: item.book?._id || item.book?.id || item.book,
-        title: item.book?.titleMalayalam || item.book?.title || 'LOGOS Book',
-        author: item.book?.author || 'LOGOS',
-        quantity: item.quantity,
-        price: item.price || item.book?.discountPrice || item.book?.salePrice || item.book?.price || 299,
-        coverImage: (Array.isArray(item.book?.images) && item.book.images[0]) ||
-          item.book?.coverImage ||
-          item.book?.image ||
-          item.image ||
-          item.coverImage ||
-          ''
-      }));
+      const formattedItems = items.map((item) => {
+        const { price } = resolveBookPricing(item.book, item.price);
+        return {
+          bookId: item.book?._id || item.book?.id || item.book,
+          book: item.book?._id || item.book?.id || item.book,
+          title: item.book?.titleMalayalam || item.book?.title || 'LOGOS Book',
+          author: item.book?.author || 'LOGOS',
+          quantity: item.quantity,
+          price: price || 0,
+          coverImage: (Array.isArray(item.book?.images) && item.book.images[0]) ||
+            item.book?.coverImage ||
+            item.book?.image ||
+            item.image ||
+            item.coverImage ||
+            ''
+        };
+      });
 
       const orderPayload = {
         items: formattedItems,
@@ -544,8 +547,7 @@ export default function CheckoutPage() {
                 item.image ||
                 item.coverImage ||
                 '/book-placeholder.svg';
-              const price = item.price || book.salePrice || book.price || 112;
-              const original = book.originalPrice || price + 68;
+              const { price, originalPrice } = resolveBookPricing(book, item.price);
 
               return (
                 <div key={book._id || book.id || item.book} className="flex items-center gap-3">
@@ -578,7 +580,9 @@ export default function CheckoutPage() {
                     <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Qty: {item.quantity}</span>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-xs sm:text-sm font-bold text-slate-900 font-mono">₹{price * item.quantity}</span>
-                      <span className="text-[10px] line-through text-slate-400 font-mono">₹{original * item.quantity}</span>
+                      {originalPrice && originalPrice > price && (
+                        <span className="text-[10px] line-through text-slate-400 font-mono">₹{originalPrice * item.quantity}</span>
+                      )}
                     </div>
                   </div>
                 </div>

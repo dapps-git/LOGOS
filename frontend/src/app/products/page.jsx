@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { fetchBooksPaginated, fetchFilterOptions, optimizeImageUrl, getBookCoverImage } from '../../lib/api';
+import { fetchBooksPaginated, fetchFilterOptions, optimizeImageUrl, getBookCoverImage, resolveBookPricing, resolveBookRating } from '../../lib/api';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
 import { CatalogGridSkeleton } from '../../components/Skeletons';
@@ -520,17 +520,10 @@ function ProductsContent() {
                 const bookId = book._id || book.id;
                 const title = book.title || book.name || book.titleMalayalam || 'LOGOS Book';
                 const author = book.author || 'LOGOS Publications';
-                const price = Number(book.discountPrice || book.salePrice || book.price || 299);
-                const originalPrice = book.discountPrice && Number(book.discountPrice) < Number(book.price)
-                  ? Number(book.price)
-                  : null;
+                const { price, originalPrice, discountPercent } = resolveBookPricing(book);
                 const image = getBookCoverImage(book);
                 const inWishlist = isBookInWishlist(bookId);
-                const discountPercent = originalPrice && originalPrice > price
-                  ? Math.round(((originalPrice - price) / originalPrice) * 100)
-                  : 0;
-                const rating = book.rating ? Number(book.rating).toFixed(1) : '5.0';
-                const reviewsCount = book.reviewsCount ? `${(book.reviewsCount / 1000).toFixed(1)}k` : '0.1k';
+                const ratingInfo = resolveBookRating(book);
 
                 const rawStock = book.stock !== undefined && book.stock !== null ? Number(book.stock) : null;
                 const isOutOfStock = (rawStock !== null && !isNaN(rawStock))
@@ -648,12 +641,14 @@ function ProductsContent() {
                           {author}
                         </p>
 
-                        {/* Star Rating Row */}
-                        <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600 mt-1">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                          <span className="font-bold text-slate-800">{rating}</span>
-                          <span className="text-slate-400">({reviewsCount})</span>
-                        </div>
+                        {/* Star Rating Row (only shown when genuine customer reviews exist) */}
+                        {ratingInfo.hasReviews && (
+                          <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600 mt-1">
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                            <span className="font-bold text-slate-800">{ratingInfo.rating}</span>
+                            <span className="text-slate-400">({ratingInfo.reviewsLabel})</span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Price & Add to Cart Button */}

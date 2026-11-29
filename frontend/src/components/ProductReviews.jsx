@@ -17,7 +17,7 @@ import {
 import { fetchBookReviews, submitBookReview } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
-export const ProductReviews = ({ book }) => {
+export const ProductReviews = ({ book, onReviewsLoaded }) => {
   const { user } = useAuth();
   const bookId = book?._id || book?.id;
 
@@ -200,11 +200,18 @@ export const ProductReviews = ({ book }) => {
     }
   };
 
-  // Calculations for summary
+  // Calculations for summary (rounded integer star rating from dynamic average)
   const totalCount = reviews.length;
-  const avgRating = totalCount > 0
-    ? (reviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / totalCount).toFixed(1)
-    : (book?.rating ? Number(book.rating).toFixed(1) : '5.0');
+  const rawAvg = totalCount > 0
+    ? reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / totalCount
+    : 0;
+  const avgRating = totalCount > 0 ? Math.round(rawAvg) : 0;
+
+  useEffect(() => {
+    if (!loading && typeof onReviewsLoaded === 'function') {
+      onReviewsLoaded({ rating: avgRating, count: totalCount });
+    }
+  }, [loading, avgRating, totalCount]);
 
   // Reviews to display: first 4, or all if showAll is true
   const displayedReviews = showAll ? reviews : reviews.slice(0, 4);

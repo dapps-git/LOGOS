@@ -568,6 +568,24 @@ const createBook = async (req, res) => {
       uploadedImages[0] ||
       '';
 
+    const parsedPrice = Number(price);
+    const parsedDiscount =
+      discountPrice !== undefined && discountPrice !== null && discountPrice !== ''
+        ? Number(discountPrice)
+        : 0;
+    if (isNaN(parsedDiscount) || parsedDiscount < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Discounted selling price cannot be negative'
+      });
+    }
+    if (parsedDiscount > 0 && parsedDiscount >= parsedPrice) {
+      return res.status(400).json({
+        success: false,
+        message: 'Discounted selling price must be less than MRP (or leave 0 for no discount)'
+      });
+    }
+
     const book = await Book.create({
       title: bookTitle.trim(),
       name: bookTitle.trim(),
@@ -584,8 +602,8 @@ const createBook = async (req, res) => {
       pageCount: Number(pageCount),
       description: description.trim(),
       spotlightDescription: spotlightDescription ? spotlightDescription.trim() : '',
-      price: Number(price),
-      discountPrice: discountPrice ? Number(discountPrice) : null,
+      price: parsedPrice,
+      discountPrice: parsedDiscount > 0 ? parsedDiscount : 0,
       stock: Number(stock),
       images: uploadedImages,
       coverImage: primaryCover,
@@ -719,6 +737,31 @@ const updateBook = async (req, res) => {
         otherFields.slug = cleanedSlug;
       } else {
         delete otherFields.slug;
+      }
+    }
+
+    if (otherFields.price !== undefined || otherFields.discountPrice !== undefined) {
+      const effectivePrice = otherFields.price !== undefined ? Number(otherFields.price) : Number(book.price);
+      const rawDiscount =
+        otherFields.discountPrice !== undefined
+          ? (otherFields.discountPrice === '' || otherFields.discountPrice === null ? 0 : Number(otherFields.discountPrice))
+          : Number(book.discountPrice || 0);
+
+      if (isNaN(effectivePrice) || effectivePrice < 0) {
+        return res.status(400).json({ success: false, message: 'MRP price must be a valid non-negative number' });
+      }
+      if (isNaN(rawDiscount) || rawDiscount < 0) {
+        return res.status(400).json({ success: false, message: 'Discounted selling price cannot be negative' });
+      }
+      if (rawDiscount > 0 && rawDiscount >= effectivePrice) {
+        return res.status(400).json({
+          success: false,
+          message: 'Discounted selling price must be less than MRP (or leave 0 for no discount)'
+        });
+      }
+      if (otherFields.price !== undefined) otherFields.price = effectivePrice;
+      if (otherFields.discountPrice !== undefined) {
+        otherFields.discountPrice = rawDiscount > 0 ? rawDiscount : 0;
       }
     }
 
@@ -870,7 +913,9 @@ const bulkImportBooks = async (req, res) => {
         const publisher = (b.publisher || b.Publisher || 'LOGOS Books').trim();
         const theme = (b.theme || b.Theme || b.genre || b.Genre || b.category || b.Category || 'General').trim();
         const price = Number(b.price || b.Price || b.Rate || b.MRP || 299);
-        const discountPrice = b.discountPrice || b.DiscountPrice || b.SalePrice ? Number(b.discountPrice || b.DiscountPrice || b.SalePrice) : null;
+        const rawDiscount = b.discountPrice || b.DiscountPrice || b.SalePrice;
+        const parsedDiscount = rawDiscount ? Number(rawDiscount) : 0;
+        const discountPrice = !isNaN(parsedDiscount) && parsedDiscount > 0 && parsedDiscount < price ? parsedDiscount : 0;
         const stock = b.stock !== undefined ? Number(b.stock) : b.Stock !== undefined ? Number(b.Stock) : 25;
         const pageCount = Number(b.pageCount || b.PageCount || b.pages || 250);
         const description = (b.description || b.Description || b.synopsis || b.Synopsis || `${title} by ${author}. Premium edition available at LOGOS Books.`).trim();
@@ -937,7 +982,7 @@ const bulkImportBooks = async (req, res) => {
           existingBook.pageCount = isNaN(pageCount) || pageCount <= 0 ? 250 : pageCount;
           existingBook.description = description;
           existingBook.price = isNaN(price) || price < 0 ? 299 : price;
-          existingBook.discountPrice = discountPrice && !isNaN(discountPrice) ? discountPrice : null;
+          existingBook.discountPrice = discountPrice && !isNaN(discountPrice) ? discountPrice : 0;
           existingBook.stock = isNaN(stock) || stock < 0 ? 25 : stock;
           existingBook.images = imagesList;
           existingBook.isbn = isbn || existingBook.isbn;
@@ -967,7 +1012,7 @@ const bulkImportBooks = async (req, res) => {
             pageCount: isNaN(pageCount) || pageCount <= 0 ? 250 : pageCount,
             description,
             price: isNaN(price) || price < 0 ? 299 : price,
-            discountPrice: discountPrice && !isNaN(discountPrice) ? discountPrice : null,
+            discountPrice: discountPrice && !isNaN(discountPrice) ? discountPrice : 0,
             stock: isNaN(stock) || stock < 0 ? 25 : stock,
             images: imagesList,
             sku: finalSku,

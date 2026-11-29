@@ -190,7 +190,6 @@ function OrderPlacedContent() {
                   <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Qty: 1</span>
                   <div className="flex items-baseline gap-2 mt-0.5">
                     <span className="text-xs font-bold text-slate-900 font-mono">₹112.00</span>
-                    <span className="text-[10px] line-through text-slate-400 font-mono">₹180.00</span>
                   </div>
                 </div>
               </div>

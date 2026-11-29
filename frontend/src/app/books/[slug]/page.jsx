@@ -20,8 +20,9 @@ const DEFAULT_BOOK = {
   isbn: '9789347536090',
   description: "Mani Muzhangunnathu Aarkkuvendi is the Malayalam translation of Ernest Hemingway's celebrated novel For Whom the Bell Tolls. Set against the backdrop of the Spanish Civil War, the novel follows Robert Jordan, an American volunteer fighting alongside the Republican forces. The story brings together themes of love, war, sacrifice, courage, death, and human relationships. Hemingway presents the emotional and psychological experiences of people caught in the middle of conflict.",
   price: 616.00,
-  originalPrice: 860.00,
-  rating: '5.4',
+  originalPrice: null,
+  rating: 0,
+  reviewsCount: 0,
   gallery: [
     '/product_detail_main.png',
     '/product_thumb1.png',
@@ -58,14 +59,19 @@ export default async function BookDetailPage({ params }) {
   let bookData = await fetchBookBySlugOrId(slug);
 
   if (bookData) {
+    const mrp = Number(bookData.price || 0);
+    const discount = Number(bookData.discountPrice || 0);
+    const hasDiscount = mrp > 0 && discount > 0 && discount < mrp;
+
     bookData = {
       ...bookData,
       title: bookData.title || bookData.name || bookData.titleMalayalam,
       images: (bookData.images && bookData.images.length > 0)
         ? bookData.images
         : (bookData.coverImage ? [bookData.coverImage] : ['/book-placeholder.svg']),
-      originalPrice: bookData.price,
-      price: bookData.discountPrice || bookData.price,
+      originalPrice: hasDiscount ? mrp : null,
+      price: hasDiscount ? discount : mrp,
+      discountPrice: hasDiscount ? discount : 0,
       language: (bookData.languages && bookData.languages[0]) || bookData.language || 'Malayalam',
       pages: bookData.pageCount || bookData.pages || 123,
       theme: bookData.theme || bookData.genre || 'Novel',

@@ -1,5 +1,7 @@
 const Coupon = require('../models/Coupon');
 const Banner = require('../models/Banner');
+const Book = require('../models/Book');
+const Review = require('../models/Review');
 
 const initDefaults = async () => {
   try {
@@ -76,7 +78,6 @@ const initDefaults = async () => {
     }
 
     // 3. Auto-sync stock quantities & stockStatus across all books to eliminate discrepancies
-    const Book = require('../models/Book');
     const syncRes1 = await Book.updateMany(
       { stock: { $gt: 5 }, stockStatus: { $ne: 'in_stock' } },
       { $set: { stockStatus: 'in_stock' } }
@@ -120,6 +121,46 @@ const initDefaults = async () => {
     }
     if (coverFixedCount > 0) {
       console.log(`[LOGOS Init] Synchronized coverImage for ${coverFixedCount} books from their uploaded photos.`);
+    }
+
+    // 5. Recompute book rating & reviewsCount dynamically from approved Review docs
+    // Clears any stale default 4.8 ratings or seeded fake review counts on unreviewed books.
+    const reviewStats = await Review.aggregate([
+      { $match: { isApproved: true, book: { $ne: null } } },
+      {
+        $group: {
+          _id: '$book',
+          count: { $sum: 1 },
+          avgRating: { $avg: '$rating' }
+        }
+      }
+    ]);
+
+    const reviewedBookIds = reviewStats.map((s) => s._id);
+    if (reviewStats.length > 0) {
+      const bulkOps = reviewStats.map((s) => ({
+        updateOne: {
+          filter: { _id: s._id },
+          update: {
+            $set: {
+              rating: Math.max(1, Math.min(5, Math.round(Number(s.avgRating) || 0))),
+              reviewsCount: s.count
+            }
+          }
+        }
+      }));
+      await Book.bulkWrite(bulkOps);
+    }
+
+    const clearedDummy = await Book.updateMany(
+      {
+        ...(reviewedBookIds.length > 0 ? { _id: { $nin: reviewedBookIds } } : {}),
+        $or: [{ rating: { $gt: 0 } }, { reviewsCount: { $gt: 0 } }]
+      },
+      { $set: { rating: 0, reviewsCount: 0 } }
+    );
+    if (clearedDummy.modifiedCount > 0) {
+      console.log(`[LOGOS Init] Cleared dummy ratings/review counts on ${clearedDummy.modifiedCount} unreviewed books.`);
     }
   } catch (err) {
     console.warn('[LOGOS Init Warning]', err.message);

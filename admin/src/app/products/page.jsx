@@ -726,9 +726,9 @@ export default function ProductsPage() {
                         <td className="py-3 px-4 text-right align-middle">
                           <div className="space-y-0.5">
                             <p className="font-bold text-slate-900 text-sm">
-                              ₹{book.discountPrice || book.price || 0}
+                              ₹{(book.discountPrice > 0 && book.discountPrice < book.price) ? book.discountPrice : (book.price || 0)}
                             </p>
-                            {book.discountPrice && book.discountPrice < book.price && (
+                            {book.discountPrice > 0 && book.discountPrice < book.price && (
                               <p className="text-[10px] text-slate-400 line-through">
                                 ₹{book.price} ({book.discountPercent}% off)
                               </p>

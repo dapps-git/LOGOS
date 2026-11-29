@@ -22,14 +22,17 @@ const uploadToCloudinaryWebp = async (imageInput, folder = 'logos_reviews') => {
   return uploadResponse.secure_url;
 };
 
-// Helper to recalculate book rating
+// Helper to recalculate book rating strictly from approved customer/admin reviews
 const updateBookRating = async (bookId) => {
-  const reviews = await Review.find({ book: bookId, isApproved: true });
+  if (!bookId) return;
+  const reviews = await Review.find({ book: bookId, isApproved: true }).select('rating').lean();
   const count = reviews.length;
-  const avg = count > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / count : 5.0;
+  const avg = count > 0
+    ? Math.round(reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / count)
+    : 0;
 
   await Book.findByIdAndUpdate(bookId, {
-    rating: Number(avg.toFixed(1)),
+    rating: avg,
     reviewsCount: count
   });
 };
@@ -225,7 +228,7 @@ const createReviewAdmin = async (req, res) => {
 
     const review = await Review.create({
       customerName: customerName.trim(),
-      rating: Number(rating) || 5,
+      rating: Math.max(1, Math.min(5, Math.round(Number(rating) || 5))),
       comment: comment.trim(),
       title: title ? title.trim() : '',
       avatar: avatar || '/testimonial_avatar.png',

@@ -777,6 +777,59 @@ export function getBookCoverImage(book) {
   return images[0] || book.coverImage || book.image || '/book-placeholder.svg';
 }
 
+// ----------------- Unified Book Pricing Resolver -----------------
+// Treats discountPrice === 0, null, undefined, or >= MRP as NO discount (only MRP shown).
+export function resolveBookPricing(book, explicitPrice = null) {
+  const hasBookObj = book && typeof book === 'object';
+  const basePrice = hasBookObj ? Number(book.price || 0) : 0;
+  const origPrice = hasBookObj && book.originalPrice ? Number(book.originalPrice) : 0;
+  const saleVal = hasBookObj ? Number(book.discountPrice || book.salePrice || 0) : 0;
+
+  if (basePrice > 0 && saleVal > 0 && saleVal < basePrice) {
+    return {
+      price: saleVal,
+      originalPrice: basePrice,
+      discountPercent: Math.round(((basePrice - saleVal) / basePrice) * 100)
+    };
+  }
+
+  if (origPrice > 0 && basePrice > 0 && basePrice < origPrice) {
+    return {
+      price: basePrice,
+      originalPrice: origPrice,
+      discountPercent: Math.round(((origPrice - basePrice) / origPrice) * 100)
+    };
+  }
+
+  const mrp = basePrice > 0 ? basePrice : (origPrice > 0 ? origPrice : Number(explicitPrice || 0));
+  return {
+    price: mrp,
+    originalPrice: null,
+    discountPercent: 0
+  };
+}
+
+// ----------------- Dynamic Book Rating Resolver -----------------
+// Returns only genuine ratings calculated from actual reviews (hides dummy defaults).
+export function resolveBookRating(book) {
+  if (!book || typeof book !== 'object') {
+    return { hasReviews: false, rating: 0, reviewsCount: 0, reviewsLabel: '' };
+  }
+  const count = Number(book.reviewsCount || 0);
+  const rawRating = Number(book.rating || 0);
+  if (count <= 0 || rawRating <= 0) {
+    return { hasReviews: false, rating: 0, reviewsCount: 0, reviewsLabel: '' };
+  }
+  const rounded = Math.max(1, Math.min(5, Math.round(rawRating)));
+  const reviewsLabel = count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
+  return {
+    hasReviews: true,
+    rating: rounded,
+    reviewsCount: count,
+    reviewsLabel
+  };
+}
+
 
 
 

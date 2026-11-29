@@ -131,7 +131,7 @@ const createOrder = async (req, res) => {
           });
         }
       }
-      const unitPrice = book ? ((book.discountPrice && book.discountPrice < book.price) ? book.discountPrice : book.price) : Number(item.price || 299);
+      const unitPrice = book ? ((book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price)) ? Number(book.discountPrice) : Number(book.price)) : Number(item.price || 299);
       const itemSubtotal = unitPrice * qty;
       subtotal += itemSubtotal;
 
@@ -989,7 +989,7 @@ const createRazorpayOrder = async (req, res) => {
           });
         }
       }
-      const unitPrice = book ? ((book.discountPrice && book.discountPrice < book.price) ? book.discountPrice : book.price) : Number(item.price || 299);
+      const unitPrice = book ? ((book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price)) ? Number(book.discountPrice) : Number(book.price)) : Number(item.price || 299);
       subtotal += unitPrice * qty;
     }
 
@@ -1156,7 +1156,7 @@ const verifyRazorpayPayment = async (req, res) => {
       }
 
       const qty = parseInt(item.quantity || 1, 10);
-      const unitPrice = book ? ((book.discountPrice && book.discountPrice < book.price) ? book.discountPrice : book.price) : Number(item.price || 299);
+      const unitPrice = book ? ((book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price)) ? Number(book.discountPrice) : Number(book.price)) : Number(item.price || 299);
       const itemSubtotal = unitPrice * qty;
       subtotal += itemSubtotal;
 
