@@ -912,9 +912,9 @@ const bulkImportBooks = async (req, res) => {
         const author = (b.author || b.Author || 'LOGOS Author').trim();
         const publisher = (b.publisher || b.Publisher || 'LOGOS Books').trim();
         const theme = (b.theme || b.Theme || b.genre || b.Genre || b.category || b.Category || 'General').trim();
-        const price = Number(b.price || b.Price || b.Rate || b.MRP || 299);
-        const rawDiscount = b.discountPrice || b.DiscountPrice || b.SalePrice;
-        const parsedDiscount = rawDiscount ? Number(rawDiscount) : 0;
+        const price = Number(b.price || b.Price || b.Rate || b.MRP || b.mrp || 299);
+        const rawDiscount = b.discountPrice ?? b.DiscountPrice ?? b['Discount Price'] ?? b.SalePrice ?? b.salePrice ?? b['Sale Price'];
+        const parsedDiscount = rawDiscount !== '' && rawDiscount !== null && rawDiscount !== undefined ? Number(rawDiscount) : 0;
         const discountPrice = !isNaN(parsedDiscount) && parsedDiscount > 0 && parsedDiscount < price ? parsedDiscount : 0;
         const stock = b.stock !== undefined ? Number(b.stock) : b.Stock !== undefined ? Number(b.Stock) : 25;
         const pageCount = Number(b.pageCount || b.PageCount || b.pages || 250);

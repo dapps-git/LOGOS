@@ -37,7 +37,7 @@ const SAMPLE_TEMPLATE_ROWS = [
     Publisher: 'LOGOS Books',
     Theme: 'Novel',
     Price: 350,
-    DiscountPrice: 299,
+    DiscountPrice: 0,
     Stock: 50,
     PageCount: 240,
     Languages: 'Malayalam',
@@ -59,7 +59,7 @@ const SAMPLE_TEMPLATE_ROWS = [
     Publisher: 'LOGOS Classics',
     Theme: 'Philosophy',
     Price: 499,
-    DiscountPrice: 399,
+    DiscountPrice: 0,
     Stock: 30,
     PageCount: 320,
     Languages: 'English, Malayalam',
@@ -135,7 +135,7 @@ export const BulkImportModal = ({ isOpen, onClose }) => {
         // Check if first row is a header row
         const firstRow = rawRows[0] || [];
         const firstRowStr = firstRow.map(c => String(c).toLowerCase()).join(' ');
-        const hasHeaderRow = firstRowStr.includes('title') || firstRowStr.includes('author') || firstRowStr.includes('name') || firstRowStr.includes('price');
+        const hasHeaderRow = firstRowStr.includes('title') || firstRowStr.includes('author') || firstRowStr.includes('name') || firstRowStr.includes('price') || firstRowStr.includes('mrp');
 
         let rowsToProcess = [];
         if (hasHeaderRow) {
@@ -146,9 +146,9 @@ export const BulkImportModal = ({ isOpen, onClose }) => {
             const author = row.Author || row.author || row.Writer || 'LOGOS Author';
             const publisher = row.Publisher || row.publisher || 'LOGOS Books';
             const theme = row.Theme || row.theme || row.Genre || row.genre || row.Category || row.category || 'General';
-            const price = Number(row.Price || row.price || row.Rate || row.MRP || 299);
-            const rawDiscount = row.DiscountPrice || row.discountPrice || row.SalePrice;
-            const parsedDiscount = rawDiscount ? Number(rawDiscount) : 0;
+            const price = Number(row.Price || row.price || row.Rate || row.MRP || row.mrp || 299);
+            const rawDiscount = row.DiscountPrice ?? row.discountPrice ?? row['Discount Price'] ?? row['discount price'] ?? row.SalePrice ?? row.salePrice ?? row['Sale Price'];
+            const parsedDiscount = rawDiscount !== '' && rawDiscount !== null && rawDiscount !== undefined ? Number(rawDiscount) : 0;
             const discountPrice = !isNaN(parsedDiscount) && parsedDiscount > 0 && parsedDiscount < price ? parsedDiscount : 0;
             const stock = Number(row.Stock !== '' ? row.Stock : row.stock !== '' ? row.stock : 25);
             const pageCount = Number(row.PageCount || row.pageCount || row.Pages || row.pages || 250);
@@ -426,7 +426,8 @@ export const BulkImportModal = ({ isOpen, onClose }) => {
                       <th className="py-2 px-3">Title</th>
                       <th className="py-2 px-3">Author</th>
                       <th className="py-2 px-3">Genre</th>
-                      <th className="py-2 px-3 text-right">Price</th>
+                      <th className="py-2 px-3 text-right">MRP</th>
+                      <th className="py-2 px-3 text-right">Discount</th>
                       <th className="py-2 px-3 text-center">Stock</th>
                       <th className="py-2 px-3 text-center">Photos</th>
                     </tr>
@@ -454,7 +455,14 @@ export const BulkImportModal = ({ isOpen, onClose }) => {
                         </td>
                         <td className="py-2 px-3 text-slate-500">{row.theme}</td>
                         <td className="py-2 px-3 text-right font-medium text-slate-900 font-mono">
-                          ₹{row.discountPrice || row.price}
+                          ₹{row.price}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono">
+                          {row.discountPrice > 0 && row.discountPrice < row.price ? (
+                            <span className="text-emerald-700 font-medium">₹{row.discountPrice}</span>
+                          ) : (
+                            <span className="text-slate-400">0 (None)</span>
+                          )}
                         </td>
                         <td className="py-2 px-3 text-center font-mono">{row.stock}</td>
                         <td className="py-2 px-3 text-center">
