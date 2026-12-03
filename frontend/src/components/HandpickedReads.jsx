@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Star, Heart } from 'lucide-react';
-import { fetchFeaturedBooks, fetchBooks, optimizeImageUrl, getBookCoverImage, resolveBookPricing, resolveBookRating } from '@/lib/api';
+import { fetchBooks, optimizeImageUrl, getBookCoverImage, resolveBookPricing, resolveBookRating } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
 import { HandpickedSkeleton } from '@/components/Skeletons';
 
@@ -16,16 +16,11 @@ export const HandpickedReads = () => {
     let isMounted = true;
     const loadBooks = async () => {
       try {
-        let list = await fetchFeaturedBooks().catch(() => []);
-        if (!Array.isArray(list) || list.length === 0) {
-          list = await fetchBooks({ isHandpicked: true, limit: 4 }).catch(() => []);
-        }
-        if (!Array.isArray(list) || list.length === 0) {
-          list = await fetchBooks({ limit: 4 }).catch(() => []);
-        }
+        const list = await fetchBooks({ isHandpicked: true, limit: 4 }).catch(() => []);
 
         if (isMounted) {
-          const rawList = Array.isArray(list) ? list : [];
+          // Strictly only display books manually marked as Handpicked by the admin
+          const rawList = (Array.isArray(list) ? list : []).filter((b) => Boolean(b.isHandpicked));
           let displayBooks = rawList.filter((b) => {
             const img = getBookCoverImage(b);
             return img && img !== '/book-placeholder.svg' && !img.includes('placeholder');
