@@ -86,9 +86,31 @@ async function createRazorpayRefund({ paymentId, amountInRupees, notes = {}, rec
   return refund;
 }
 
+function verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET) {
+  try {
+    if (!webhookSecret || !rawBody || !signature) return false;
+
+    const payload = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), 'utf8');
+    const expectedSignature = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(payload)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(String(signature), 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+
+    if (sigBuf.length !== expBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expBuf);
+  } catch (err) {
+    console.error('Webhook signature verification error:', err);
+    return false;
+  }
+}
+
 module.exports = {
   getRazorpayKeys,
   getRazorpayInstance,
   verifyRazorpaySignature,
+  verifyRazorpayWebhookSignature,
   createRazorpayRefund
 };

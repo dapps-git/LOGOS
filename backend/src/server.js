@@ -115,8 +115,15 @@ app.use(['/api', '/logos/api'], (req, res, next) => {
   next();
 });
 
-// Body Parsers
-app.use(express.json({ limit: '50mb' }));
+// Body Parsers (preserve rawBody for Razorpay webhook HMAC verification)
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, res, buf) => {
+    if (req.originalUrl && req.originalUrl.includes('/razorpay/webhook')) {
+      req.rawBody = buf;
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Health Check (support root, /logos, /api/health, /logos/api/health)

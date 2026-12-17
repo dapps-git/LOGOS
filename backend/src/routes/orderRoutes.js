@@ -4,6 +4,7 @@ const {
   createOrder,
   createRazorpayOrder,
   verifyRazorpayPayment,
+  handleRazorpayWebhook,
   getMyOrders,
   getOrderById,
   getAllOrdersAdmin,
@@ -20,6 +21,7 @@ const { protectAdmin } = require('../middleware/adminMiddleware');
 // Razorpay Payment Routes (must be before parameterized /:id)
 router.post('/razorpay/create', protectCustomer, createRazorpayOrder);
 router.post('/razorpay/verify', protectCustomer, verifyRazorpayPayment);
+router.post('/razorpay/webhook', handleRazorpayWebhook);
 
 // Admin Orders (placed before parameterized /:id to prevent route shadowing)
 router.get('/admin/all', protectAdmin, getAllOrdersAdmin);

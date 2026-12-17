@@ -1,4 +1,5 @@
 const Order = require('../models/Order');
+const PendingRazorpayOrder = require('../models/PendingRazorpayOrder');
 const Book = require('../models/Book');
 const Customer = require('../models/Customer');
 const Coupon = require('../models/Coupon');
@@ -1068,6 +1069,24 @@ const createRazorpayOrder = async (req, res) => {
       }
     });
 
+    // Save pending snapshot so the Razorpay webhook can recover the order if the browser drops out
+    await PendingRazorpayOrder.findOneAndUpdate(
+      { razorpayOrderId: razorpayOrder.id },
+      {
+        razorpayOrderId: razorpayOrder.id,
+        customer: customer._id,
+        items: rawItems,
+        shippingAddress,
+        couponCode: effectiveCouponCode ? String(effectiveCouponCode).trim().toUpperCase() : null,
+        applyReferralDiscount: Boolean(applyReferralDiscount),
+        useWalletBalance: Boolean(useWalletBalance),
+        notes: req.body.notes || '',
+        expectedTotal: finalTotal,
+        status: 'pending'
+      },
+      { upsert: true, new: true }
+    );
+
     return res.json({
       success: true,
       orderId: razorpayOrder.id,
@@ -1088,12 +1107,193 @@ const createRazorpayOrder = async (req, res) => {
   }
 };
 
+// Shared helper to finalize an order once Razorpay payment is verified (by browser callback or webhook)
+async function finalizeVerifiedRazorpayOrder({
+  customerId,
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature = null,
+  rawItems,
+  shippingAddress,
+  couponCode,
+  applyReferralDiscount,
+  useWalletBalance,
+  notes,
+  source = 'client'
+}) {
+  const existingOrder = await Order.findOne({
+    $or: [
+      { razorpayPaymentId },
+      { razorpayOrderId }
+    ]
+  });
+  if (existingOrder) {
+    await PendingRazorpayOrder.updateOne({ razorpayOrderId }, { $set: { status: 'completed' } }).catch(() => {});
+    return { order: existingOrder, created: false };
+  }
+
+  const customer = await Customer.findById(customerId);
+  if (!customer) {
+    const err = new Error('Customer record not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  let subtotal = 0;
+  const validatedItems = [];
+
+  for (const item of rawItems) {
+    const bookKey = item.bookId || (typeof item.book === 'object' && item.book !== null ? item.book._id || item.book.id : item.book) || item._id || item.id;
+    let book = null;
+    if (bookKey) {
+      try { book = await Book.findById(bookKey); } catch { book = null; }
+    }
+    if (!book && item.title) {
+      book = await Book.findOne({ title: item.title });
+    }
+
+    const qty = parseInt(item.quantity || 1, 10);
+    const unitPrice = book ? ((book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price)) ? Number(book.discountPrice) : Number(book.price)) : Number(item.price || 299);
+    const itemSubtotal = unitPrice * qty;
+    subtotal += itemSubtotal;
+
+    const itemImg = (book && Array.isArray(book.images) && book.images[0]) ||
+      (item.book && Array.isArray(item.book.images) && item.book.images[0]) ||
+      (Array.isArray(item.images) && item.images[0]) ||
+      item.coverImage ||
+      item.image ||
+      (book && book.coverImage) ||
+      '/book-placeholder.svg';
+
+    validatedItems.push({
+      book: book ? book._id : null,
+      title: book ? (book.titleMalayalam || book.title) : (item.title || 'LOGOS Book'),
+      author: book ? book.author : (item.author || 'LOGOS Author'),
+      image: itemImg,
+      price: unitPrice,
+      quantity: qty,
+      subtotal: itemSubtotal
+    });
+  }
+
+  let referralDiscount = 0;
+  let couponDiscount = 0;
+  let appliedCouponName = null;
+  let isReferralOrder = false;
+
+  if (applyReferralDiscount || (customer.isReferred && !customer.referralDiscountUsed)) {
+    if (!customer.referralDiscountUsed) {
+      referralDiscount = Math.round((subtotal * 15) / 100);
+      isReferralOrder = true;
+      customer.referralDiscountUsed = true;
+    }
+  }
+
+  if (couponCode) {
+    const coupon = await Coupon.findOne({ code: String(couponCode).trim().toUpperCase(), isActive: true });
+    if (coupon && (!coupon.isWelcomeCoupon || (!customer.isWelcomeOfferUsed && !customer.firstPurchaseCompleted))) {
+      const meetsMin = !coupon.minOrderValue || subtotal >= coupon.minOrderValue;
+      if (meetsMin) {
+        if (coupon.discountType === 'percentage') {
+          couponDiscount = (subtotal * coupon.discountValue) / 100;
+          if (coupon.maxDiscount && couponDiscount > coupon.maxDiscount) couponDiscount = coupon.maxDiscount;
+        } else {
+          couponDiscount = coupon.discountValue;
+        }
+        couponDiscount = Math.round(Math.min(couponDiscount, Math.max(0, subtotal - referralDiscount)));
+        appliedCouponName = coupon.code;
+
+        coupon.usedCount = (coupon.usedCount || 0) + 1;
+        coupon.usedBy.push(customer._id);
+        await coupon.save();
+
+        if (coupon.isWelcomeCoupon) {
+          customer.isWelcomeOfferUsed = true;
+        }
+      }
+    }
+  }
+
+  let walletDeduction = 0;
+  if (useWalletBalance && customer.referralRewardBalance > 0) {
+    const remainingBeforeWallet = Math.max(0, subtotal - referralDiscount - couponDiscount);
+    walletDeduction = Math.min(customer.referralRewardBalance, remainingBeforeWallet);
+    customer.referralRewardBalance -= walletDeduction;
+  }
+
+  const totalDiscount = Math.min(subtotal, referralDiscount + couponDiscount + walletDeduction);
+  const [storeSettings, isFirstOrder] = await Promise.all([
+    getStoreSettings(),
+    checkCustomerFirstOrder(customer)
+  ]);
+  const shippingDetails = calculateShippingDetails({
+    settings: storeSettings,
+    state: shippingAddress?.state || 'Kerala',
+    paymentMethod: 'Online',
+    subtotal,
+    isFirstOrder
+  });
+  const shippingFee = shippingDetails.shippingFee;
+  const finalTotal = Math.max(1, subtotal - totalDiscount + shippingFee);
+
+  const generatedOrderNumber = `LGS-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
+
+  const order = await Order.create({
+    orderNumber: generatedOrderNumber,
+    customer: customer._id,
+    items: validatedItems,
+    shippingAddress,
+    paymentMethod: 'Online',
+    paymentStatus: 'Paid',
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature: razorpaySignature || undefined,
+    paymentDetails: {
+      transactionId: razorpayPaymentId,
+      paidAt: new Date(),
+      gateway: 'Razorpay'
+    },
+    subtotal,
+    shippingFee,
+    discount: totalDiscount,
+    referralDiscount,
+    couponDiscount,
+    appliedCoupon: appliedCouponName,
+    isReferralOrder,
+    totalAmount: finalTotal,
+    finalTotal,
+    orderStatus: 'Confirmed',
+    statusHistory: [{
+      status: 'Confirmed',
+      timestamp: new Date(),
+      note: source === 'webhook'
+        ? `Payment captured via Razorpay webhook. Payment ID: ${razorpayPaymentId}`
+        : `Payment verified via Razorpay. Payment ID: ${razorpayPaymentId}`
+    }],
+    notes
+  });
+
+  for (const item of validatedItems) {
+    if (item.book) {
+      await deductBookStock(item.book, item.quantity);
+    }
+  }
+
+  await customer.save();
+  await processReferralRewardOnCompletion(order);
+  await evaluateCustomerReferralEligibility(customer._id, order._id);
+  await Cart.findOneAndUpdate({ customer: customer._id }, { $set: { items: [] } });
+  await PendingRazorpayOrder.updateOne({ razorpayOrderId }, { $set: { status: 'completed' } }).catch(() => {});
+
+  return { order, created: true };
+}
+
 // @desc    Verify Razorpay payment signature & finalize order
 // @route   POST /api/orders/razorpay/verify
 // @access  Private (Customer)
 const verifyRazorpayPayment = async (req, res) => {
   try {
-    const { verifyRazorpaySignature, getRazorpayInstance } = require('../utils/razorpay');
+    const { verifyRazorpaySignature } = require('../utils/razorpay');
     const {
       razorpay_order_id,
       razorpay_payment_id,
@@ -1121,170 +1321,27 @@ const verifyRazorpayPayment = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid payment signature. Verification failed.' });
     }
 
-    // Check idempotency: order already created?
-    const existingOrder = await Order.findOne({
-      $or: [
-        { razorpayPaymentId: razorpay_payment_id },
-        { razorpayOrderId: razorpay_order_id }
-      ]
-    });
-    if (existingOrder) {
-      return res.json({ success: true, order: existingOrder });
-    }
-
     if (!req.customer) {
       return res.status(401).json({ success: false, message: 'User authentication required' });
     }
 
-    const customer = await Customer.findById(req.customer._id);
-    if (!customer) {
-      return res.status(404).json({ success: false, message: 'Customer record not found' });
-    }
-
-    const rawItems = items || orderItems;
-    let subtotal = 0;
-    const validatedItems = [];
-
-    for (const item of rawItems) {
-      const bookKey = item.bookId || (typeof item.book === 'object' && item.book !== null ? item.book._id || item.book.id : item.book) || item._id || item.id;
-      let book = null;
-      if (bookKey) {
-        try { book = await Book.findById(bookKey); } catch { book = null; }
-      }
-      if (!book && item.title) {
-        book = await Book.findOne({ title: item.title });
-      }
-
-      const qty = parseInt(item.quantity || 1, 10);
-      const unitPrice = book ? ((book.discountPrice && Number(book.discountPrice) > 0 && Number(book.discountPrice) < Number(book.price)) ? Number(book.discountPrice) : Number(book.price)) : Number(item.price || 299);
-      const itemSubtotal = unitPrice * qty;
-      subtotal += itemSubtotal;
-
-      const itemImg = (book && Array.isArray(book.images) && book.images[0]) ||
-        (item.book && Array.isArray(item.book.images) && item.book.images[0]) ||
-        (Array.isArray(item.images) && item.images[0]) ||
-        item.coverImage ||
-        item.image ||
-        (book && book.coverImage) ||
-        '/book-placeholder.svg';
-
-      validatedItems.push({
-        book: book ? book._id : null,
-        title: book ? (book.titleMalayalam || book.title) : (item.title || 'LOGOS Book'),
-        author: book ? book.author : (item.author || 'LOGOS Author'),
-        image: itemImg,
-        price: unitPrice,
-        quantity: qty,
-        subtotal: itemSubtotal
-      });
-    }
-
-    let referralDiscount = 0;
-    let couponDiscount = 0;
-    let appliedCouponName = null;
-    let isReferralOrder = false;
-
-    if (applyReferralDiscount || (customer.isReferred && !customer.referralDiscountUsed)) {
-      if (!customer.referralDiscountUsed) {
-        referralDiscount = Math.round((subtotal * 15) / 100);
-        isReferralOrder = true;
-        customer.referralDiscountUsed = true;
-      }
-    }
-
-    const effectiveCouponCode = couponCode || req.body.appliedCoupon;
-    if (effectiveCouponCode) {
-      const coupon = await Coupon.findOne({ code: String(effectiveCouponCode).trim().toUpperCase(), isActive: true });
-      if (coupon && (!coupon.isWelcomeCoupon || (!customer.isWelcomeOfferUsed && !customer.firstPurchaseCompleted))) {
-        const meetsMin = !coupon.minOrderValue || subtotal >= coupon.minOrderValue;
-        if (meetsMin) {
-          if (coupon.discountType === 'percentage') {
-            couponDiscount = (subtotal * coupon.discountValue) / 100;
-            if (coupon.maxDiscount && couponDiscount > coupon.maxDiscount) couponDiscount = coupon.maxDiscount;
-          } else {
-            couponDiscount = coupon.discountValue;
-          }
-          couponDiscount = Math.round(Math.min(couponDiscount, Math.max(0, subtotal - referralDiscount)));
-          appliedCouponName = coupon.code;
-
-          coupon.usedCount = (coupon.usedCount || 0) + 1;
-          coupon.usedBy.push(customer._id);
-          await coupon.save();
-
-          if (coupon.isWelcomeCoupon) {
-            customer.isWelcomeOfferUsed = true;
-          }
-        }
-      }
-    }
-
-    let walletDeduction = 0;
-    if (useWalletBalance && customer.referralRewardBalance > 0) {
-      const remainingBeforeWallet = Math.max(0, subtotal - referralDiscount - couponDiscount);
-      walletDeduction = Math.min(customer.referralRewardBalance, remainingBeforeWallet);
-      customer.referralRewardBalance -= walletDeduction;
-    }
-
-    const totalDiscount = Math.min(subtotal, referralDiscount + couponDiscount + walletDeduction);
-    const [storeSettings, isFirstOrder] = await Promise.all([
-      getStoreSettings(),
-      checkCustomerFirstOrder(customer)
-    ]);
-    const shippingDetails = calculateShippingDetails({
-      settings: storeSettings,
-      state: shippingAddress?.state || 'Kerala',
-      paymentMethod: 'Online',
-      subtotal,
-      isFirstOrder
-    });
-    const shippingFee = shippingDetails.shippingFee;
-    const finalTotal = Math.max(1, subtotal - totalDiscount + shippingFee);
-
-    const generatedOrderNumber = `LGS-${Date.now().toString().slice(-8)}-${Math.floor(100 + Math.random() * 900)}`;
-
-    const order = await Order.create({
-      orderNumber: generatedOrderNumber,
-      customer: customer._id,
-      items: validatedItems,
-      shippingAddress,
-      paymentMethod: 'Online',
-      paymentStatus: 'Paid',
+    const { order, created } = await finalizeVerifiedRazorpayOrder({
+      customerId: req.customer._id,
       razorpayOrderId: razorpay_order_id,
       razorpayPaymentId: razorpay_payment_id,
       razorpaySignature: razorpay_signature,
-      paymentDetails: {
-        transactionId: razorpay_payment_id,
-        paidAt: new Date(),
-        gateway: 'Razorpay'
-      },
-      subtotal,
-      shippingFee,
-      discount: totalDiscount,
-      referralDiscount,
-      couponDiscount,
-      appliedCoupon: appliedCouponName,
-      isReferralOrder,
-      totalAmount: finalTotal,
-      finalTotal,
-      orderStatus: 'Confirmed',
-      statusHistory: [{
-        status: 'Confirmed',
-        timestamp: new Date(),
-        note: `Payment verified via Razorpay. Payment ID: ${razorpay_payment_id}`
-      }],
-      notes
+      rawItems: items || orderItems,
+      shippingAddress,
+      couponCode: couponCode || req.body.appliedCoupon,
+      applyReferralDiscount,
+      useWalletBalance,
+      notes,
+      source: 'client'
     });
 
-    for (const item of validatedItems) {
-      if (item.book) {
-        await deductBookStock(item.book, item.quantity);
-      }
+    if (!created) {
+      return res.json({ success: true, order });
     }
-
-    await customer.save();
-    await processReferralRewardOnCompletion(order);
-    await evaluateCustomerReferralEligibility(customer._id, order._id);
-    await Cart.findOneAndUpdate({ customer: customer._id }, { $set: { items: [] } });
 
     return res.status(201).json({
       success: true,
@@ -1293,7 +1350,80 @@ const verifyRazorpayPayment = async (req, res) => {
     });
   } catch (error) {
     console.error('Razorpay payment verification error:', error);
-    return res.status(500).json({ success: false, message: error.message || 'Payment verification failed' });
+    return res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Payment verification failed' });
+  }
+};
+
+// @desc    Razorpay server-to-server webhook to recover/finalize paid orders if browser drops out
+// @route   POST /api/orders/razorpay/webhook
+// @access  Public (verified via X-Razorpay-Signature)
+const handleRazorpayWebhook = async (req, res) => {
+  try {
+    const { verifyRazorpayWebhookSignature } = require('../utils/razorpay');
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      console.error('[Razorpay Webhook] RAZORPAY_WEBHOOK_SECRET is not configured');
+      return res.status(500).json({ success: false, message: 'Webhook secret not configured' });
+    }
+
+    const signature = req.headers['x-razorpay-signature'];
+    const rawBody = req.rawBody || JSON.stringify(req.body);
+
+    if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+      console.warn('[Razorpay Webhook] Invalid signature rejected');
+      return res.status(400).json({ success: false, message: 'Invalid webhook signature' });
+    }
+
+    const event = req.body?.event;
+    if (event !== 'payment.captured' && event !== 'order.paid') {
+      return res.json({ success: true, ignored: true, event });
+    }
+
+    const paymentEntity = req.body?.payload?.payment?.entity;
+    const orderEntity = req.body?.payload?.order?.entity;
+    const razorpayOrderId = paymentEntity?.order_id || orderEntity?.id;
+    const razorpayPaymentId = paymentEntity?.id;
+
+    if (!razorpayOrderId || !razorpayPaymentId) {
+      return res.json({ success: true, skipped: true, reason: 'Missing order or payment ID' });
+    }
+
+    // Check idempotency first
+    const existingOrder = await Order.findOne({
+      $or: [
+        { razorpayPaymentId },
+        { razorpayOrderId }
+      ]
+    });
+    if (existingOrder) {
+      await PendingRazorpayOrder.updateOne({ razorpayOrderId }, { $set: { status: 'completed' } }).catch(() => {});
+      return res.json({ success: true, duplicate: true, orderId: existingOrder._id });
+    }
+
+    const pending = await PendingRazorpayOrder.findOne({ razorpayOrderId });
+    if (!pending) {
+      console.warn(`[Razorpay Webhook] No pending snapshot found for ${razorpayOrderId} (${razorpayPaymentId})`);
+      return res.json({ success: true, skipped: true, reason: 'No pending checkout snapshot' });
+    }
+
+    const { order } = await finalizeVerifiedRazorpayOrder({
+      customerId: pending.customer,
+      razorpayOrderId,
+      razorpayPaymentId,
+      rawItems: pending.items,
+      shippingAddress: pending.shippingAddress,
+      couponCode: pending.couponCode,
+      applyReferralDiscount: pending.applyReferralDiscount,
+      useWalletBalance: pending.useWalletBalance,
+      notes: pending.notes,
+      source: 'webhook'
+    });
+
+    console.log(`[Razorpay Webhook] Recovered order ${order.orderNumber} for ${razorpayOrderId}`);
+    return res.json({ success: true, recovered: true, orderId: order._id, orderNumber: order.orderNumber });
+  } catch (error) {
+    console.error('Razorpay webhook error:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Webhook processing failed' });
   }
 };
 
@@ -1301,6 +1431,7 @@ module.exports = {
   createOrder,
   createRazorpayOrder,
   verifyRazorpayPayment,
+  handleRazorpayWebhook,
   getMyOrders,
   getOrderById,
   getAllOrdersAdmin,
